@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>RUNIVERSE</title>
+<meta name="claude:search" content="RUNIVERSE is a playable third-person 3D obstacle race through a royal castle, a candy kingdom, a giant beanstalk and a forest. A player lobby has a shop, bag, runner picker, daily quests, records and account page; then up to eight anime chibi runners, all but one of them bots, line up in a match room and then jump, double jump and slide past spinning arms, swinging pumpkins, moving and falling platforms to reach a castle gate first. Works with keyboard and mouse or a touch joystick, in Indonesian. Also called a parkour, platformer or fairy-tale running game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,700;1,800&family=Nunito:wght@700;900&display=swap">
+<link rel="stylesheet" href="./src/ui/style.css">
+<link rel="stylesheet" href="./src/ui/hub.css">
+<!-- Vite memakai node_modules; import map ini membuat proyek juga jalan tanpa build lewat jsDelivr. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+} }
+</script>
+</head>
+<body>
+<canvas id="view" aria-label="Arena balap 3D"></canvas>
+
+<section id="loading" class="screen">
+  <div data-logo></div>
+  <div class="track"><div id="loadBar"></div></div>
+  <div id="loadText" role="status">Menyiapkan arena…</div>
+</section>
+
+<main id="menu" class="screen" hidden>
+  <h1 data-logo></h1>
+  <div class="card">
+    <p>Balapan delapan pelari di negeri dongeng. Lompat, meluncur, dan jadilah yang pertama sampai.</p>
+    <dl class="keys fine"><dt>WASD</dt><dd>Lari</dd><dt>Spasi</dt><dd>Lompat, dua kali untuk lompat ganda</dd><dt>Shift</dt><dd>Meluncur</dd><dt>Q / klik</dt><dd>Tahan untuk Dash</dd><dt>E</dt><dd>Fury</dd><dt>Mouse</dt><dd>Kamera</dd></dl>
+    <dl class="keys coarse"><dt>Kiri</dt><dd>Joystick untuk lari</dd><dt>Kanan</dt><dd>Lompat, Dash, Luncur, Fury, geser kamera</dd></dl>
+    <button id="enter" class="primary">Masuk lobi</button>
+    <button id="openSettings">Pengaturan</button>
+  </div>
+</main>
+
+<main id="home" class="screen" hidden>
+  <header>
+    <div data-logo></div>
+    <button class="profile" data-do="open" data-arg="account"><img id="mePhoto" alt=""><span><b id="meName"></b><span class="exp"><em id="meLevel"></em><span class="meter" id="meBar"></span><small id="meXp"></small></span></span></button>
+    <button class="money" data-icon="coin" data-do="open" data-arg="quests" aria-label="Koin. Cari koin lewat misi"><b class="coins"></b><i data-icon="plus"></i></button>
+    <button class="money" data-icon="gem" data-do="open" data-arg="gems" aria-label="Permata"><b class="gems"></b><i data-icon="plus"></i></button>
+    <div class="tools">
+      <button data-icon="bell" data-do="open" data-arg="news" aria-label="Pemberitahuan"><em data-badge="news" hidden></em></button>
+      <button data-icon="mail" data-do="open" data-arg="mail" aria-label="Pesan"><em data-badge="mail" hidden></em></button>
+      <button data-icon="calendar" data-do="open" data-arg="calendar" aria-label="Kalender hadiah"><em data-badge="calendar" hidden></em></button>
+      <button class="gear" data-icon="settings" data-do="settings" aria-label="Pengaturan"></button>
+    </div>
+  </header>
+  <div class="modes">
+    <button class="play" data-icon="play" data-do="enterRoom" data-arg="quick"><strong>MAIN</strong></button>
+    <button class="casual" data-icon="flag" data-do="queue" data-arg="casual"><span><b>Balap Santai</b><small>Langsung ke arena acak</small></span></button>
+    <button class="ranked" data-icon="crown" data-do="queue" data-arg="ranked"><span><b>Balap Peringkat</b><small id="rankedInfo"></small></span></button>
+    <button class="custom" data-icon="people" data-do="open" data-arg="match"><span><b>Room Sendiri</b><small>Atur arena dan lawan</small></span></button>
+  </div>
+  <div class="cards">
+    <button class="tile" data-do="open" data-arg="quests"><span class="head" data-icon="calendar"><b>Misi Harian</b><small id="questCount"></small></span><em data-badge="quests" hidden></em><span id="questList"></span></button>
+    <div id="event"><button id="eventCard" data-do="slide"></button><button class="turn" data-icon="prev" data-do="turn" data-arg="-1" aria-label="Sebelumnya"></button><button class="turn" data-icon="next" data-do="turn" data-arg="1" aria-label="Berikutnya"></button><div id="eventDots"></div></div>
+    <button class="tile" data-do="open" data-arg="records"><span class="head" data-icon="crown"><b>Peringkat</b><small>musim ini</small></span><span id="boardList"></span></button>
+  </div>
+  <nav aria-label="Menu lobi">
+    <button data-icon="heroes" data-do="open" data-arg="heroes"><span>Karakter</span></button>
+    <button data-icon="shop" data-do="open" data-arg="shop"><span>Toko</span></button>
+    <button data-icon="bag" data-do="open" data-arg="bag"><span>Tas</span></button>
+    <button data-icon="quests" data-do="open" data-arg="quests"><span>Misi</span><em data-badge="quests" hidden></em></button>
+    <button data-icon="records" data-do="open" data-arg="records"><span>Peringkat</span></button>
+    <button data-icon="friends" data-do="open" data-arg="friends"><span>Teman</span></button>
+    <button class="gear" data-icon="settings" data-do="settings"><span>Pengaturan</span></button>
+  </nav>
+</main>
+
+<section id="panel" class="screen" hidden>
+  <div class="sheet" id="sheet">
+    <header><button class="round" data-do="back" aria-label="Kembali">‹</button><h2 id="panelTitle"></h2><b class="coins"></b><b class="gems"></b></header>
+    <div id="panelTabs" class="chips"></div>
+    <div id="panelBody"></div>
+    <footer id="panelFoot" role="status"></footer>
+  </div>
+</section>
+
+<main id="room" class="screen" hidden>
+  <div class="top">
+    <button class="exit" data-do="home" data-lock>‹ Lobi</button>
+    <div class="sign"><button class="round" data-do="map" data-arg="-1" data-lock aria-label="Arena sebelumnya">‹</button><div><small id="roomHost"></small><h2 id="mapName"></h2><span id="mapInfo"></span></div><button class="round" data-do="map" data-arg="1" data-lock aria-label="Arena berikutnya">›</button></div>
+    <b class="coins"></b>
+  </div>
+  <div class="dock">
+    <div id="seats"></div>
+    <div class="chips" id="emotes"><button data-do="emote" data-arg="cheer">Sorak</button><button data-do="emote" data-arg="wave">Sapa</button><button data-do="emote" data-arg="sit">Duduk</button></div>
+    <div class="chips" id="roomMenu"><button data-do="open" data-arg="heroes" data-lock>Pelari</button><button data-do="open" data-arg="bag" data-lock>Tas</button><button data-do="open" data-arg="match" data-lock>Atur</button></div>
+    <button id="ready" class="primary" data-do="ready"></button>
+  </div>
+</main>
+
+<section id="story" class="screen" hidden>
+  <div class="door left"></div><div class="door right"></div>
+  <div class="tale"><h2 id="storyTitle"></h2><p id="storyText"></p><button id="skipStory">Lewati</button></div>
+</section>
+
+<section id="hud" class="screen" hidden>
+  <div id="speed"></div>
+  <div class="touch"><div id="lookZone"></div><div id="stickZone"></div><div id="stickBase"><div id="stickKnob"></div></div>
+    <button id="slide" class="pad">Luncur</button><button id="dash" class="pad"><span>Dash</span></button><button id="jump" class="pad">Lompat</button></div>
+  <button id="fury" class="pad" aria-label="Fury"><span>Fury<kbd class="fine">E</kbd></span></button>
+  <div class="top">
+    <div class="standing"><div id="place"><b>1</b><span>/8</span></div><div id="timer">0:00.00</div></div>
+    <div class="side"><button id="pauseButton">Jeda</button><div id="closing" hidden></div></div>
+  </div>
+  <div id="energy" class="fine"><i></i></div>
+  <ol id="order"></ol>
+  <div class="course"><span>Mulai</span><div id="rail"></div><span>Finis</span></div>
+  <div id="hint" role="status"></div>
+  <div id="flash" aria-live="polite"></div>
+</section>
+
+<section id="pause" class="screen" hidden>
+  <div class="card"><h2>Jeda</h2><p id="pauseNote"></p><button id="resume" class="primary">Lanjut</button><div class="row"><button id="restart">Ulang balapan</button><button id="toRoom">Ke room</button></div></div>
+</section>
+
+<section id="result" class="screen" hidden>
+  <div class="card">
+    <h2 id="resultTitle"></h2>
+    <ol id="ranking"></ol>
+    <p id="resultNote"></p>
+    <div class="row"><button id="resultRoom">Ke room</button><button id="again" class="primary">Balap lagi</button></div>
+  </div>
+</section>
+
+<section id="settings" hidden>
+  <div class="card">
+    <h2>Pengaturan</h2>
+    <label class="field">Kualitas grafis <select id="quality"><option value="auto">Otomatis</option><option value="low">Ringan (tanpa efek)</option><option value="medium">Sedang (bloom)</option><option value="high">Tinggi (semua efek)</option></select></label>
+    <label class="field">Suara dan musik <input id="sound" type="checkbox"></label>
+    <label class="field">Kepekaan kamera <input id="sensitivity" type="range" min="0.4" max="2" step="0.1"></label>
+    <button id="closeSettings" class="primary">Selesai</button>
+  </div>
+</section>
+<div id="fade"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
